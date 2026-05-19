@@ -1,6 +1,6 @@
 <div align="center">
 
-# 🍓 LeHarvester
+#  LeHarvester
 
 **An imitation-learning fruit-harvesting robot built on the LeRobot SO-101 arm.**
 
@@ -403,8 +403,4 @@ Huge thanks to both teams for the GPUs and the on-site support.
 
 ---
 
-<div align="center">
 
-Made with 🍓, soldering iron, and too much coffee at **EPFL RoboHack 2026**.
-
-</div>
