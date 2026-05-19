@@ -22,9 +22,9 @@ Built at **RoboHack 2026 (EPFL)** — Le Harvester combines a SO-101 follower ar
 
 <div align="center">
 
-<video src="data/Data_collection.mp4" controls width="720"></video>
+https://github.com/user-attachments/assets/800a82f9-dcca-4e52-b0bc-5a90a1657224
 
-▶️ **[Watch the data-collection demo (data/Data_collection.mp4)](data/Data_collection.mp4)**
+▶️ Backup link: [`data/Data_collection.mp4`](data/Data_collection.mp4)
 
 <table>
 <tr>
@@ -36,8 +36,6 @@ Built at **RoboHack 2026 (EPFL)** — Le Harvester combines a SO-101 follower ar
 </div>
 
 For a deeper write-up, see the project slide deck: [`data/LeHarvester_RoboHack2026_IL.pdf`](data/LeHarvester_RoboHack2026_IL.pdf).
-
-> 💡 GitHub doesn't preview MP4s through the `<video>` tag when the repo is public-static — for the best embed, drag `Data_collection.mp4` into a GitHub issue/PR draft once and replace the link above with the resulting `https://github.com/user-attachments/assets/...` URL that GitHub generates.
 
 ---
 
