@@ -1,0 +1,32 @@
+# LeHarvester runtime dependencies
+# ---------------------------------
+# Python 3.12 is required by current LeRobot releases (pyproject pins
+# `requires-python >= 3.12`). Use `py -3.12 -m venv .venv` on Windows or
+# `python3.12 -m venv .venv` on Linux/macOS, then `pip install -r requirements.txt`.
+
+# --- Core scientific / vision stack used by src/ scripts ---
+numpy>=1.26,<3.0
+opencv-python>=4.10,<5.0
+pyserial>=3.5,<4.0           # gripper_gui.py, ESP32 helpers
+python-dotenv>=1.0,<2.0      # src/config.py loads .env
+
+# --- PyTorch (CUDA build is recommended; install separately if you need a
+# specific CUDA wheel from https://pytorch.org/get-started/locally/) ---
+torch>=2.4,<3.0
+torchvision>=0.19,<1.0
+
+# --- Hugging Face stack used by the training wrappers ---
+huggingface_hub>=0.26,<1.0
+hf_transfer>=0.1,<1.0        # speeds up checkpoint up/downloads
+wandb>=0.17,<1.0             # train_with_autopush.py / train_on_hfjob.py
+transformers>=4.44,<5.0      # required by SmolVLA / VLA policies
+
+# --- Upstream LeRobot stack (provides lerobot-find-port, lerobot-calibrate,
+# lerobot-teleoperate, lerobot-record, lerobot-train, lerobot-rollout). The
+# extras pull in: feetech servo bus (SO-100/SO-101), placo-based IK, SmolVLA. ---
+lerobot[core_scripts,feetech,kinematics,smolvla]>=0.5.2,<0.6.0
+
+# --- Optional: PlatformIO CLI for flashing the ESP32 / Arduino firmware
+# from the same Python env. You can also install the VS Code PlatformIO
+# extension and skip this line. ---
+platformio>=6.1,<7.0

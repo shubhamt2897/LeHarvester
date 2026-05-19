@@ -1,0 +1,467 @@
+# LeHarvester Implementation Guide
+
+## Hardware Setup & Calibration
+
+### Prerequisites
+- Install LeRobot: `pip install -e lerobot[training]`
+- Authenticate with Hugging Face: `hf auth login`
+
+### Finding Robot Ports
+
+```bash
+lerobot-find-port
+```
+
+Example output:
+```
+Finding all available ports for the MotorsBus.
+Ports before disconnecting: ['COM3', 'COM4']
+```
+
+Leader robot: COM3
+USB-C Follower: COM4
+
+---
+
+## Calibration Commands
+
+### Calibrate Follower (SO101)
+
+```bash
+lerobot-calibrate --robot.type=so101_follower --robot.port=COM4 --robot.id=follower
+```
+
+Process:
+1. When prompted, press 'c' to run calibration (or press ENTER to use existing calibration)
+2. Move follower to middle of range, press ENTER
+3. Move all joints sequentially through full range of motion
+4. Press ENTER to stop
+
+Output example:
+```
+NAME            |    MIN |    POS |    MAX
+shoulder_pan    |    718 |   1958 |   3241
+shoulder_lift   |    787 |    789 |   3290
+elbow_flex      |    935 |   3140 |   3152
+wrist_flex      |    898 |   2950 |   3262
+wrist_roll      |    178 |   2030 |   3972
+gripper         |   1996 |   2008 |   3538
+Calibration saved to ~/.cache/huggingface/lerobot/calibration/robots/so101_follower/follower.json
+```
+
+### Calibrate Leader (SO101)
+
+```bash
+lerobot-calibrate --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader
+```
+
+Output example:
+```
+NAME            |    MIN |    POS |    MAX
+shoulder_pan    |    913 |   2110 |   3165
+shoulder_lift   |    752 |    753 |   3236
+elbow_flex      |    949 |   3149 |   3183
+wrist_flex      |    740 |   2627 |   2993
+wrist_roll      |    515 |   1984 |   3625
+gripper         |   2019 |   2044 |   3334
+Calibration saved to ~/.cache/huggingface/lerobot/calibration/teleoperators/so101_leader/leader.json
+```
+
+---
+
+## Teleoperation (Manual Control)
+
+Test hardware connection and collect manual demonstrations:
+
+```bash
+lerobot-teleoperate \
+    --robot.type=so101_follower --robot.port=COM4 --robot.id=follower \
+    --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader
+```
+
+---
+
+## Data Recording
+
+### Record with Intel RealSense Camera
+
+```bash
+lerobot-record \
+    --robot.type=so101_follower --robot.port=COM4 --robot.id=follower \
+    --robot.cameras="{ front: {type: intelrealsense, serial_number_or_name: 218622273423, width: 848, height: 480, fps: 30, use_depth: true} }" \
+    --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader \
+    --dataset.repo_id=your_hf_user/your_dataset \
+    --dataset.local_files_only=true
+```
+
+### Record Without Camera
+
+```bash
+lerobot-record \
+    --robot.type=so101_follower --robot.port=COM4 --robot.id=follower \
+    --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader \
+    --dataset.repo_id=your_hf_user/your_dataset \
+    --dataset.local_files_only=true \
+    --dataset.single_task="pick green"
+```
+
+---
+
+## Uploading Datasets to Hugging Face
+
+Authenticate first:
+```bash
+hf auth login --token hf_YOUR_TOKEN_HERE
+```
+
+Upload local dataset:
+```bash
+hf upload your_hf_user/your_dataset "C:\Users\shubh\.cache\huggingface\lerobot\local\your_dataset" --repo-type dataset
+```
+
+---
+
+## Policy Training
+
+### Local Training (CPU/GPU)
+
+```bash
+# ACT Policy
+lerobot-train policy=act_so101_follower \
+    -f ~/my_dataset \
+    dataset_repo_id=your_hf_user/your_dataset
+
+# SmolVLA Policy
+lerobot-train policy=smolvla_so101_follower \
+    dataset_repo_id=your_hf_user/your_dataset \
+    env.task_description="pick fruit"
+```
+
+### Training on Hugging Face Jobs (Recommended for Large Datasets)
+
+Submit training to HF Jobs (A100 GPU, 12 hours):
+
+```bash
+hf jobs uv run \
+    --flavor a100-large \
+    --timeout 12h \
+    --secrets HF_TOKEN \
+    --secrets WANDB_API_KEY \
+    src/train_on_hfjob.py
+```
+
+Edit `src/train_on_hfjob.py` to configure:
+- `DATASET_REPO`: Your dataset on HF Hub
+- `MODEL_REPO`: Destination repo for checkpoints
+- `STEPS`: Training steps (default: 20,000)
+- `BATCH_SIZE`: Batch size (default: 64, max 64 on A100)
+
+### Training with Automatic Checkpoint Push
+
+For continuous checkpoint backup during training:
+
+```bash
+python src/train_with_autopush.py \
+    --autopush_repo_id=your_hf_user/your_model \
+    --autopush_output_dir=outputs/train/my_run \
+    policy=act_so101_follower \
+    dataset_repo_id=your_hf_user/your_dataset
+```
+
+Checkpoints are pushed to:
+- `step-NNNNN` branches during training
+- `main` branch at completion
+
+Recover any checkpoint:
+```bash
+hf download your_hf_user/your_model --revision step-25000 --local-dir ./checkpoint_25k
+```
+
+---
+
+## Policy Inference & Rollout
+
+### Single-Step Inference
+
+Capture one frame and get policy prediction:
+
+```bash
+python src/policy_inference.py
+```
+
+### Interactive Policy Demo
+
+Launch `lerobot-rollout` with model selection:
+
+```bash
+python src/demo_launcher.py
+```
+
+Prompts:
+1. Choose model: ACT or SmolVLA
+2. Duration (seconds)
+3. For SmolVLA: natural-language task prompt
+
+### Live Robot Execution
+
+Run policy on live robot:
+
+```bash
+lerobot-rollout \
+    --policy-path=/path/to/checkpoint \
+    --robot.type=so101_follower --robot.port=COM4 --robot.id=follower
+```
+
+---
+
+## Key Configuration Files
+
+### config.py
+Contains hardware setup:
+- `ROBOT_PORT`, `ROBOT_ID`: Serial port and device ID for follower
+- `LEADER_PORT`: Serial port for leader (if using teleoperation)
+- `CAMERA_INDEX`: Webcam index (0, 1, 2, etc.)
+- `GRIPPER_SERIAL_PORT`, `GRIPPER_BAUD_RATE`: Gripper servo connection
+- `GRIPPER_OPEN`, `GRIPPER_CUT`, `GRIPPER_DROP`: Servo angle positions
+- `DROP_POSITION`, `FRUIT_POSITIONS`: Target coordinates for manipulation
+
+### .env
+Project-level environment variables:
+```
+SO101_PORT=COM4
+ROBOT_ID=follower
+CAMERA_INDEX=1
+GRIPPER_SERIAL_PORT=COM5
+```
+
+---
+
+## Framework Versions
+
+### Recommended Package Versions
+
+```
+lerobot>=0.1.0
+huggingface_hub>=0.26
+torch>=2.0
+torchvision>=0.15
+transformers>=4.40
+wandb>=0.15
+opencv-python>=4.8
+```
+
+Install from requirements.txt:
+```bash
+pip install -r requirements.txt
+```
+
+Or from conda environment:
+```bash
+conda env create -f environment.yml
+conda activate leharvester
+```
+
+---
+
+## Troubleshooting
+
+### Robot Not Found
+```bash
+# Check connected devices
+lerobot-find-port
+
+# Verify USB cable is connected and not loose
+# Try different COM port if needed
+```
+
+### Calibration Issues
+- Manually move each joint through full range slowly
+- Ensure no obstacles in path
+- Check for loose cables or servo errors
+- Re-run calibration if values seem off
+
+### Camera Issues
+- Test camera index: `python -c "import cv2; cap = cv2.VideoCapture(0); print(cap.isOpened())"`
+- Try different indices (0, 1, 2) if using multiple cameras
+- Check camera is not already open in another application
+
+### Training OOM (Out of Memory)
+- Reduce `BATCH_SIZE` in training script
+- Use gradient accumulation
+- Train on HF Jobs for larger GPU memory
+
+### Checkpoint Push Failures
+- Verify HF token: `hf auth login`
+- Check internet connection
+- Ensure model repo exists or auto-create enabled
+
+---
+
+## References
+
+- LeRobot GitHub: https://github.com/huggingface/lerobot
+- LeRobot Docs: https://huggingface.co/docs/lerobot
+- Hugging Face Hub: https://huggingface.co/
+- SO101 Specification: https://github.com/huggingface/lerobot/tree/main/lerobot/robots/so101
+
+
+## Step by step in SageMaker
+
+### 1. Create a SageMaker Notebook Instance
+
+- Go to AWS Console → SageMaker → Notebook instances → Create
+- Instance type: `ml.g5.2xlarge` (A10G, 24GB VRAM) or `ml.g6e.2xlarge` (L40S, 48GB) for π0
+- Volume size: 100 GB (datasets get cached locally)
+- Platform: conda_pytorch_p310 kernel
+
+### 2. Open JupyterLab and run setup cells
+
+```python
+# Cell 1 — Install LeRobot + π0 dependencies
+!pip install lerobot[pi0] --quiet
+!huggingface-cli login --token YOUR_HF_TOKEN
+```
+
+### 3. Pull your demonstration dataset from HuggingFace
+
+```python
+# Cell 2 — Load dataset (auto-downloads from HF Hub)
+from lerobot.common.datasets.lerobot_dataset import LeRobotDataset
+
+dataset = LeRobotDataset("your-username/harvester-dataset")
+print(f"Episodes: {dataset.num_episodes}")
+print(f"Total frames: {len(dataset)}")
+print(f"Keys: {dataset[0].keys()}")
+```
+
+### 4. Verify data looks correct
+
+```python
+# Cell 3 — Quick visual check
+import matplotlib.pyplot as plt
+
+sample = dataset[0]
+fig, axes = plt.subplots(1, 2, figsize=(12, 4))
+axes[0].imshow(sample["observation.images.front"].permute(1, 2, 0))
+axes[0].set_title("Front cam")
+axes[1].imshow(sample["observation.images.wrist"].permute(1, 2, 0))
+axes[1].set_title("Wrist cam")
+plt.show()
+
+print(f"State shape: {sample['observation.state'].shape}")   # expect [7]
+print(f"Action shape: {sample['action'].shape}")             # expect [7]
+```
+
+### 5. Train
+
+```python
+# Cell 4 — Launch training (this runs for hours)
+!python -m lerobot.scripts.train \
+    --dataset.repo_id=your-username/harvester-dataset \
+    --policy.type=pi0 \
+    --training.num_steps=15000 \
+    --training.batch_size=8 \
+    --training.lr=1e-4 \
+    --output_dir=/home/ec2-user/SageMaker/outputs/phase1 \
+    --wandb.enable=true \
+    --wandb.project=harvester
+```
+
+Or do it in Python directly:
+
+```python
+# Cell 4 alt — Python API
+from lerobot.scripts.train import train
+from omegaconf import OmegaConf
+
+cfg = OmegaConf.create({
+    "dataset": {"repo_id": "your-username/harvester-dataset"},
+    "policy": {"type": "pi0"},
+    "training": {
+        "num_steps": 15000,
+        "batch_size": 8,
+        "lr": 1e-4,
+    },
+    "output_dir": "/home/ec2-user/SageMaker/outputs/phase1",
+})
+
+train(cfg)
+```
+
+### 6. Push trained checkpoint back to HuggingFace
+
+```python
+# Cell 5 — After training completes
+!huggingface-cli upload your-username/harvester-pi0-phase1 \
+    /home/ec2-user/SageMaker/outputs/phase1/checkpoints/last \
+    --repo-type model
+```
+
+---
+
+## Key tips for SageMaker notebooks
+
+| Concern | Solution |
+|---|---|
+| Instance stops = data lost | Save checkpoints to HF Hub periodically, or use SageMaker persistent EBS volume |
+| Long training + idle timeout | Increase auto-stop timeout in lifecycle config, or use `nohup` in terminal |
+| Cost | Stop the instance when not training. A `ml.g5.2xlarge` is ~$1.5/hr |
+| Kernel dies on large model | Use `ml.g5.4xlarge` or higher if OOM on π0 |
+| Want to monitor training | Use W&B (wandb) — it streams metrics off-instance |
+
+---
+
+## Alternative: SageMaker Terminal (instead of notebook cells)
+
+In JupyterLab, open a **Terminal** tab and run training there. This is better for long runs because notebook kernels can timeout:
+
+```bash
+cd /home/ec2-user/SageMaker
+git clone https://github.com/YOUR_USERNAME/harvester.git
+cd harvester
+pip install lerobot[pi0]
+nohup python -m lerobot.scripts.train --dataset.repo_id=... > train.log 2>&1 &
+tail -f train.log
+```
+
+---
+
+**Bottom line:** You write nothing on the AWS console itself. Your training configs live in this repo, your data lives on HuggingFace. SageMaker is just a GPU you rent to run the training command.
+
+
+lerobot-train --dataset.repo_id=$shubhamt0802/pick_green --policy.type=act --output_dir=outputs/train/act_so101_test --job_name=act_so101_test --policy.device=cuda --wandb.enable=true  --policy.repo_id=$shubhamt0802/pick_green_act
+
+
+lerobot-record --robot.type=so101_follower --robot.port=COM4 --robot.id=follower --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader--robot.cameras="{ front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}}"  --dataset.repo_id=shubhamt0802/pick_green_cam --dataset.single_task="pick green" --dataset.push_to_hub=FALSE --dataset.num_episodes=5 --dataset.episode_time_s=30 --dataset.reset_time_s=10 --display_data=true
+
+
+
+yELLOW
+
+lerobot-record --robot.type=so101_follower --robot.port=COM4 --robot.id=follower --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader --robot.cameras="{ front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}}" --dataset.repo_id=shubhamt0802/pick_YELLOW_ONLY --dataset.single_task="pick the YELLOW FRUIT and place it In the WHITE CUP" --dataset.push_to_hub=FALSE --dataset.num_episodes=30 --dataset.episode_time_s=30 --dataset.reset_time_s=10
+
+
+rED
+
+lerobot-record --robot.type=so101_follower --robot.port=COM4 --robot.id=follower --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader --robot.cameras="{ front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}}" --dataset.repo_id=shubhamt0802/pick_red_ONLY --dataset.single_task="pick the rED FRUIT AND and place it In the GRAY CUP" --dataset.push_to_hub=FALSE --dataset.num_episodes=30 --dataset.episode_time_s=30 --dataset.reset_time_s=10
+
+
+GREEN
+
+lerobot-record --robot.type=so101_follower --robot.port=COM4 --robot.id=follower --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader --robot.cameras="{ front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}}" --dataset.repo_id=shubhamt0802/DONT_PICK_GREEN --dataset.single_task="dONT PICK THE GREEN FRUIT" --dataset.push_to_hub=true --dataset.num_episodes=10 --dataset.episode_time_s=30 --dataset.reset_time_s=2
+
+
+
+
+r+g
+
+lerobot-record --robot.type=so101_follower --robot.port=COM4 --robot.id=follower --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader --robot.cameras="{ front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}}" --dataset.repo_id=shubhamt0802/pick_red_NOT_green --dataset.single_task="pick the red FRUIT ONLY and place it In the GRAY CUP" --dataset.push_to_hub=false --dataset.num_episodes=20 --dataset.episode_time_s=30 --dataset.reset_time_s=2
+
+
+Y++G
+lerobot-record --robot.type=so101_follower --robot.port=COM4 --robot.id=follower --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader --robot.cameras="{ front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}}" --dataset.repo_id=shubhamt0802/pick_red_on_green --dataset.single_task="pick the YELLOW cube ONLY and place it IN the WHITE CUP" --dataset.push_to_hub=false --dataset.num_episodes=30 --dataset.episode_time_s=30 --dataset.reset_time_s=2
+
+
+r+y
+
+lerobot-record --robot.type=so101_follower --robot.port=COM4 --robot.id=follower --teleop.type=so101_leader --teleop.port=COM3 --teleop.id=leader --robot.cameras="{ front: {type: opencv, index_or_path: 1, width: 640, height: 480, fps: 30}, wrist: {type: opencv, index_or_path: 2, width: 640, height: 480, fps: 30}}" --dataset.repo_id=shubhamt0802/pick_red_AND_YELLOW --dataset.single_task="pick the red cube and place it In the GRAY cuP AND ALSO PICK THE YELLOW FRUIT AND PLACE IT IN THE WHITE CUP" --dataset.push_to_hub=false --dataset.num_episodes=30 --dataset.episode_time_s=30 --dataset.reset_time_s=2
