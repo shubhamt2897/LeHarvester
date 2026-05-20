@@ -202,31 +202,18 @@ hf upload shubhamt0802/<dataset_name> "C:\Users\<you>\.cache\huggingface\lerobot
 
 ## 🧠 Policy Training
 
-Two policies were trained in parallel for this project, on compute generously provided by the **RoboHack 2026 partners**:
+Two policies were trained in parallel for this project:
 
-| Policy | Provider | Hardware | Script |
+| Policy | Compute | Hardware | Script |
 | --- | --- | --- | --- |
-| **SmolVLA** (vision-language-action) | 🤗 [Hugging Face Jobs](https://huggingface.co/docs/huggingface_hub/guides/jobs) | A100-large (80 GB), 12 h | [`src/train_on_hfjob.py`](src/train_on_hfjob.py) |
-| **ACT** (Action Chunking Transformer) | ☁️ [AWS SageMaker](https://aws.amazon.com/sagemaker/) | `ml.g5.2xlarge` / `ml.g6e.2xlarge` | [`src/train_sagemaker_cells.md`](src/train_sagemaker_cells.md) |
+| **ACT** (Action Chunking Transformer) | ☁️ [AWS SageMaker](https://aws.amazon.com/sagemaker/) — official RoboHack 2026 sponsor | `ml.g5.2xlarge` / `ml.g6e.2xlarge` | [`src/train_sagemaker_cells.md`](src/train_sagemaker_cells.md) |
+| **SmolVLA** (vision-language-action) | 🤗 [Hugging Face Jobs](https://huggingface.co/docs/huggingface_hub/guides/jobs) — credits provided through EPFL | A100-large (80 GB), 12 h | [`src/train_on_hfjob.py`](src/train_on_hfjob.py) |
 
 Both training paths use a checkpoint **auto-push** strategy so a job that crashes, gets cancelled, or times out never loses progress.
 
-### A. SmolVLA on Hugging Face Jobs
+### A. ACT on AWS SageMaker
 
-```bash
-hf jobs uv run \
-    --flavor a100-large \
-    --timeout 12h \
-    --secrets HF_TOKEN \
-    --secrets WANDB_API_KEY \
-    src/train_on_hfjob.py
-```
-
-Edit the `CONFIG` block at the top of [`src/train_on_hfjob.py`](src/train_on_hfjob.py) to change `DATASET_REPO`, `MODEL_REPO`, `STEPS`, `BATCH_SIZE`, etc. The script runs `lerobot-train` and, in a background thread, pushes every new checkpoint to a `step-NNNNN` branch on `MODEL_REPO`, then promotes the last checkpoint to `main`.
-
-### B. ACT on AWS SageMaker
-
-Open a SageMaker Notebook instance (`ml.g5.2xlarge` is enough for ACT) and follow the cell-by-cell recipe in [`src/train_sagemaker_cells.md`](src/train_sagemaker_cells.md). Inside the notebook terminal you can also use the same auto-push wrapper:
+Open a SageMaker Notebook instance (`ml.g5.2xlarge` is enough for ACT) and follow the cell-by-cell recipe in [`src/train_sagemaker_cells.md`](src/train_sagemaker_cells.md). Inside the notebook terminal you can also use the auto-push wrapper:
 
 ```bash
 python -m src.train_with_autopush \
@@ -239,6 +226,19 @@ python -m src.train_with_autopush \
     --policy.device=cuda \
     --wandb.enable=true
 ```
+
+### B. SmolVLA on Hugging Face Jobs
+
+```bash
+hf jobs uv run \
+    --flavor a100-large \
+    --timeout 12h \
+    --secrets HF_TOKEN \
+    --secrets WANDB_API_KEY \
+    src/train_on_hfjob.py
+```
+
+Edit the `CONFIG` block at the top of [`src/train_on_hfjob.py`](src/train_on_hfjob.py) to change `DATASET_REPO`, `MODEL_REPO`, `STEPS`, `BATCH_SIZE`, etc. The script runs `lerobot-train` and, in a background thread, pushes every new checkpoint to a `step-NNNNN` branch on `MODEL_REPO`, then promotes the last checkpoint to `main`.
 
 Recover any intermediate checkpoint:
 
@@ -369,23 +369,14 @@ Per-task datasets are listed in the data-collection table above and as commands 
 
 ---
 
-## ⚠️ Known Prototype Limitations
-
-- Robot ports, camera indices, drop pose, and checkpoint paths are configured in `src/config.py` (and read by every entry point). Update them before running on hardware.
-- Hardware commands move real motors. Start from low-risk poses and step through individual scripts before end-to-end rollouts.
-- The dashboard uses browser webcam APIs for the live camera panel; the ESP32 WebSocket only carries sensor / counter telemetry.
-- `outputs/`, `runs/`, `wandb/`, `models/`, and any `third_party/lerobot/` checkout are intentionally git-ignored.
-
----
-
 ## 🤝 Hackathon Partners & Compute
 
-LeHarvester was built at **EPFL RoboHack 2026**. Training compute was generously provided by:
+LeHarvester was built at **EPFL RoboHack 2026**.
 
-- 🤗 **Hugging Face** — A100 GPU hours on [Hugging Face Jobs](https://huggingface.co/docs/huggingface_hub/guides/jobs) for the SmolVLA policy.
-- ☁️ **AWS** — SageMaker GPU notebooks for the ACT policy.
+- ☁️ **AWS** — official hackathon partner. SageMaker GPU notebooks were used for training the **ACT** policy.
+- 🤗 **Hugging Face Jobs** — A100 credits provided through EPFL were used for training the **SmolVLA** policy.
 
-Huge thanks to both teams for the GPUs and the on-site support.
+Thanks to both for making the GPU side of this project possible.
 
 ---
 
